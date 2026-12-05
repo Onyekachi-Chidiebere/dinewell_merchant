@@ -123,7 +123,7 @@ const AppContent = () => {
           tabBarLabel: ({ focused }) =>
             focused
               ? <Text style={{ color: PRIMARY_COLOR, fontSize: 24, marginBottom: 0, marginTop: -8 }}>•</Text>
-              : <Text style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4 }}>Home</Text>,
+              : <Text numberOfLines={1} style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4, textAlign: 'center' }}>Home</Text>,
         }}
       />
       <Tab.Screen
@@ -133,7 +133,7 @@ const AppContent = () => {
           tabBarLabel: ({ focused }) =>
             focused
               ? <Text style={{ color: PRIMARY_COLOR, fontSize: 24, marginBottom: 0, marginTop: -8 }}>•</Text>
-              : <Text style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4 }}>Dishes</Text>,
+              : <Text numberOfLines={1} style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4, textAlign: 'center' }}>Dishes</Text>,
         }}
       />
       <Tab.Screen
@@ -143,7 +143,23 @@ const AppContent = () => {
           tabBarLabel: ({ focused }) =>
             focused
               ? <Text style={{ color: PRIMARY_COLOR, fontSize: 24, marginBottom: 0, marginTop: -8 }}>•</Text>
-              : <Text style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4 }}>Points History</Text>,
+              : (
+                <Text
+                  numberOfLines={1}
+                  adjustsFontSizeToFit
+                  minimumFontScale={0.75}
+                  style={{
+                    fontFamily: 'RedHatDisplay-Regular',
+                    fontSize: 10,
+                    color: INACTIVE_LABEL_COLOR,
+                    marginTop: 0,
+                    marginBottom: 4,
+                    textAlign: 'center',
+                  }}
+                >
+                  Points History
+                </Text>
+              ),
         }}
       />
       <Tab.Screen
@@ -153,7 +169,7 @@ const AppContent = () => {
           tabBarLabel: ({ focused }) =>
             focused
               ? <Text style={{ color: PRIMARY_COLOR, fontSize: 24, marginBottom: 0, marginTop: -8 }}>•</Text>
-              : <Text style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4 }}>Wallet</Text>,
+              : <Text numberOfLines={1} style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4, textAlign: 'center' }}>Wallet</Text>,
         }}
       />
       <Tab.Screen
@@ -163,7 +179,7 @@ const AppContent = () => {
           tabBarLabel: ({ focused }) =>
             focused
               ? <Text style={{ color: PRIMARY_COLOR, fontSize: 24, marginBottom: 0, marginTop: -8 }}>•</Text>
-              : <Text style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4 }}>Profile</Text>,
+              : <Text numberOfLines={1} style={{ fontFamily: 'RedHatDisplay-Regular', fontSize: 11, color: INACTIVE_LABEL_COLOR, marginTop: 0, marginBottom: 4, textAlign: 'center' }}>Profile</Text>,
         }}
       />
     </Tab.Navigator>

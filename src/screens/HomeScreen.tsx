@@ -160,11 +160,11 @@ const HomeScreen = () => {
           <Pressable onPress={() => navigation.navigate('ManagePoints', { type: 'Issue' })} style={styles.nextTitleInfoText}>
 
             <Refer />
-            <Text style={styles.nextTitleInfoTextText}>Issue Points</Text>
+            <Text style={styles.nextTitleInfoTextText} numberOfLines={1}>Issue Points</Text>
           </Pressable>
           <Pressable onPress={() => navigation.navigate('ManagePoints', { type: 'Redeem' })} style={styles.nextTitleInfoText}>
             <Share />
-            <Text style={styles.nextTitleInfoTextText}>Redeem Points</Text>
+            <Text style={styles.nextTitleInfoTextText} numberOfLines={1}>Redeem Points</Text>
           </Pressable>
           {/* <Pressable onPress={() => navigation.navigate('Topup')} style={styles.nextTitleInfoText}>
             <SpecialOffers />
