@@ -1,9 +1,17 @@
+import { Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Keychain from 'react-native-keychain';
 import ReactNativeBiometrics, { BiometryTypes } from 'react-native-biometrics';
 
 const STORAGE_KEY = 'dinewell_merchant_biometric_enabled';
-const KEYCHAIN_SERVICE = 'dinewell_merchant_login';
+const LEGACY_SERVICE = 'dinewell_merchant_login';
+const KEYCHAIN_SERVICE = Platform.OS === 'ios' ? LEGACY_SERVICE + '.v2' : LEGACY_SERVICE;
+
+export const clearLegacyBiometrics = async () => {
+  if (Platform.OS === 'ios') {
+    await Keychain.resetGenericPassword({ service: LEGACY_SERVICE });
+  }
+};
 const rnBiometrics = new ReactNativeBiometrics();
 
 export type BiometricSupport = {
@@ -68,7 +76,9 @@ export const saveLoginCredentials = async (
 ): Promise<void> => {
   await Keychain.setGenericPassword(email, password, {
     service: KEYCHAIN_SERVICE,
-    accessControl: Keychain.ACCESS_CONTROL.BIOMETRY_ANY,
+    accessControl: Platform.OS === 'ios'
+      ? Keychain.ACCESS_CONTROL.BIOMETRY_CURRENT_SET
+      : Keychain.ACCESS_CONTROL.BIOMETRY_ANY,
     accessible: Keychain.ACCESSIBLE.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
   });
 };

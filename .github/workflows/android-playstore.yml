@@ -31,7 +31,10 @@ env:
   STRIPE_PUBLISHABLE_KEY: ${{ vars.STRIPE_PUBLISHABLE_KEY }}
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci-main.yml
   deploy:
+    needs: verify
     name: Build & publish AAB
     runs-on: ubuntu-latest
     timeout-minutes: 60

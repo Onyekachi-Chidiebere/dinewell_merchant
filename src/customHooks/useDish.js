@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import axios from '../api/axios';
 import { useAppContext } from '../context/AppContext';
 import Toast from 'react-native-toast-message';
@@ -24,7 +24,6 @@ const useDish = () => {
   const [error, setError] = useState(null);
   const [dishes, setDishes] = useState([]);
   const [activeDishes, setActiveDishes] = useState('0');
-  const [searchQuery, setSearchQuery] = useState('');
 
   const setField = (name, value) => setFields((prev) => ({ ...prev, [name]: value }));
 
@@ -64,12 +63,10 @@ const useDish = () => {
     });
   };
 
-  const fetchDishes = async () => {
+  const fetchDishes = useCallback(async () => {
     if (!user?.id) {return [];}
     try {
-      const res = await axios.get('/restaurants/me/dishes', {
-        params: { search: searchQuery || undefined },
-      });
+      const res = await axios.get('/restaurants/me/dishes');
       setDishes(res.data.dishes || []);
       setActiveDishes(res.data.activeDishes);
       return res.data.dishes || [];
@@ -81,7 +78,7 @@ const useDish = () => {
       });
       return [];
     }
-  };
+  }, [user?.id]);
 
   const buildImagePayload = () => {
     if (!dishImage?.base64) {return undefined;}
@@ -94,15 +91,13 @@ const useDish = () => {
 
   const createDish = async () => {
     if (!user?.id) {throw new Error('Not authenticated');}
-    if (!fields.dish_name?.trim()) {throw new Error('Dish name is required');}
-    if (fields.price === '' || fields.price == null) {throw new Error('Dish price is required');}
 
     setLoading(true);
     setError(null);
     try {
       const payload = {
         dish_name: fields.dish_name.trim(),
-        price: String(fields.price),
+        price: String(fields.price).trim().replace(',', '.'),
       };
       if (fields.points_per_dollar !== '') {
         payload.points_per_dollar = String(fields.points_per_dollar);
@@ -123,11 +118,6 @@ const useDish = () => {
       return res.data;
     } catch (e) {
       setError(e);
-      Toast.show({
-        type: 'error',
-        text1: 'Dish error',
-        text2: e?.response?.data?.error || e?.message || 'Failed to create dish',
-      });
       throw e;
     } finally {
       setLoading(false);
@@ -137,15 +127,13 @@ const useDish = () => {
   const updateDish = async () => {
     if (!user?.id) {throw new Error('Not authenticated');}
     if (!editingDishId) {throw new Error('No dish selected to edit');}
-    if (!fields.dish_name?.trim()) {throw new Error('Dish name is required');}
-    if (fields.price === '' || fields.price == null) {throw new Error('Dish price is required');}
 
     setLoading(true);
     setError(null);
     try {
       const payload = {
         dish_name: fields.dish_name.trim(),
-        price: String(fields.price),
+        price: String(fields.price).trim().replace(',', '.'),
       };
       if (fields.points_per_dollar !== '') {
         payload.points_per_dollar = String(fields.points_per_dollar);
@@ -168,11 +156,6 @@ const useDish = () => {
       return res.data;
     } catch (e) {
       setError(e);
-      Toast.show({
-        type: 'error',
-        text1: 'Dish error',
-        text2: e?.response?.data?.error || e?.message || 'Failed to update dish',
-      });
       throw e;
     } finally {
       setLoading(false);
@@ -180,6 +163,13 @@ const useDish = () => {
   };
 
   const saveDish = async () => {
+    const name = fields.dish_name.trim();
+    if (!name || name.length > 255) {
+      throw new Error('Enter a dish name of up to 255 characters.');
+    }
+    if (!/^\d{1,8}([.,]\d{1,2})?$/.test(String(fields.price).trim())) {
+      throw new Error('Enter a price from 0 to 99,999,999.99 with up to two decimals.');
+    }
     if (editingDishId) {return updateDish();}
     return createDish();
   };
@@ -236,8 +226,6 @@ const useDish = () => {
     error,
     dishes,
     fetchDishes,
-    searchQuery,
-    setSearchQuery,
   };
 };
 

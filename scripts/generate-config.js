@@ -12,6 +12,10 @@ if (!apiUrl || !/^https:\/\//.test(apiUrl)) {
   throw new Error('API_URL must be an HTTPS URL');
 }
 if (release) {
+  const api = new URL(apiUrl);
+  if (api.username || api.password || /(^|\.)(localhost|invalid)$/.test(api.hostname)) {
+    throw new Error('Release requires a valid HTTPS API_URL');
+  }
   if (!stripeKey || !stripeKey.startsWith('pk_live_')) {
     throw new Error(
       'Release requires STRIPE_PUBLISHABLE_KEY beginning with pk_live_ (set vars.STRIPE_PUBLISHABLE_KEY)',

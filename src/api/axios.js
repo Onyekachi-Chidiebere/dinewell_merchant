@@ -8,17 +8,16 @@ const instance = axios.create({
   headers: {
     'Content-Type': 'application/json',
   },
-  transformRequest: [function (data) {
-    // If data is FormData, return it as is. Axios will set the correct Content-Type.
-    if (data instanceof FormData) {
-      return data;
-    }
-    // Otherwise, use default JSON transformation
-    return JSON.stringify(data);
-  }],
 });
 
 let refreshPromise = null;
+let sessionVersion = 0;
+
+// Requests from a previous login must never be replayed as a new user.
+export const changeSession = () => {
+  sessionVersion++;
+  refreshPromise = null;
+};
 let authExpiredHandler = null;
 
 export const setAuthExpiredHandler = (handler) => {
@@ -29,6 +28,8 @@ export const getAccessToken = async () => (await getAuthTokens())?.accessToken |
 
 instance.interceptors.request.use(
   async (config) => {
+    config.sessionVersion ??= sessionVersion;
+    if (config.sessionVersion !== sessionVersion) {throw new Error('Session changed');}
     const accessToken = await getAccessToken();
     if (accessToken && !config.skipAuth) {
       config.headers.Authorization = `Bearer ${accessToken}`;
@@ -45,7 +46,7 @@ instance.interceptors.request.use(
   }
 );
 
-export const refreshSession = async () => {
+const rotateSession = async () => {
   const tokens = await getAuthTokens();
   if (!tokens?.refreshToken) {throw new Error('No refresh token');}
   const response = await axios.post(
@@ -58,8 +59,21 @@ export const refreshSession = async () => {
     refreshToken: response.data.refreshToken || tokens.refreshToken,
   };
   if (!rotated.accessToken) {throw new Error('Refresh response did not include an access token');}
+  if ((await getAuthTokens())?.refreshToken !== tokens.refreshToken) {
+    throw new Error('Session changed during refresh');
+  }
   await setAuthTokens(rotated);
   return rotated.accessToken;
+};
+
+export const refreshSession = () => {
+  if (!refreshPromise) {
+    const version = sessionVersion;
+    refreshPromise = rotateSession().finally(() => {
+      if (version === sessionVersion) {refreshPromise = null;}
+    });
+  }
+  return refreshPromise;
 };
 
 instance.interceptors.response.use(
@@ -71,17 +85,20 @@ instance.interceptors.response.use(
     }
     original._retry = true;
     try {
-      if (!refreshPromise) {
-        refreshPromise = refreshSession().finally(() => {
-          refreshPromise = null;
-        });
-      }
-      const accessToken = await refreshPromise;
+      if (original.sessionVersion !== sessionVersion) {throw new Error('Session changed');}
+      const current = await getAccessToken();
+      if (!current) {throw new Error('Session ended');}
+      const accessToken = original.headers.Authorization === `Bearer ${current}`
+        ? await refreshSession()
+        : current;
       original.headers.Authorization = `Bearer ${accessToken}`;
       return instance(original);
     } catch (refreshError) {
-      await clearAuthTokens();
-      authExpiredHandler?.();
+      if (original.sessionVersion === sessionVersion && refreshError.response?.status === 401) {
+        changeSession();
+        authExpiredHandler?.();
+        await clearAuthTokens();
+      }
       return Promise.reject(refreshError);
     }
   }

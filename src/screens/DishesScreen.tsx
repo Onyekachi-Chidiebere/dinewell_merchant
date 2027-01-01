@@ -12,7 +12,7 @@ import {
   TextInput,
 } from 'react-native';
 import colors from '../theme/colors';
-import { SearchIcon, StarIcon } from '../assets/icons/index';
+import { SearchIcon } from '../assets/icons/index';
 import { useBottomSheet } from '../context/BottomSheetContext';
 import typography from '../theme/typography';
 import GreyBackground from '../assets/icons/grey-background.svg';
@@ -34,16 +34,20 @@ const DishesScreen = () => {
     dishes,
     fetchDishes,
     activeDishes,
-    searchQuery,
-    setSearchQuery,
     pauseDish,
     resumeDish,
     loading,
   } = useDishContext();
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const query = searchQuery.trim().toLowerCase();
+  const visibleDishes = dishes.filter((dish: any) =>
+    dish.dish_name.toLowerCase().includes(query),
+  );
+
   React.useEffect(() => {
     fetchDishes();
-  }, [searchQuery]);
+  }, [fetchDishes]);
 
   const openCreateDish = () => openDishSheet({ mode: 'create' });
 
@@ -103,7 +107,7 @@ const DishesScreen = () => {
       </View>
 
       <ScrollView style={styles.content}>
-        {dishes.map((dish: any) => {
+        {visibleDishes.map((dish: any) => {
           const paused = (dish.status || 'active') === 'paused';
           return (
             <TouchableOpacity key={dish.id}>

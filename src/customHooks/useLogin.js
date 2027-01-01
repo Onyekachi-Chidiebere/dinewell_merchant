@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import axios from '../api/axios';
 import Toast from 'react-native-toast-message';
-import { setAuthTokens, setSignupToken } from '../services/tokenStorage';
+import { setSignupToken } from '../services/tokenStorage';
 
 const useLogin = () => {
   const [loading, setLoading] = useState(false);
@@ -16,9 +16,8 @@ const useLogin = () => {
       if (!accessToken || !refreshToken) {
         throw new Error('Login response did not include session tokens');
       }
-      await setAuthTokens({ accessToken, refreshToken });
       setLoading(false);
-      return profile;
+      return { profile, tokens: { accessToken, refreshToken } };
     } catch (err) {
       setLoading(false);
       const data = err?.response?.data;

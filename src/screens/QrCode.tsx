@@ -1,49 +1,44 @@
-import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, SafeAreaView, ScrollView, ViewStyle, TextInput, Pressable, Alert } from 'react-native';
+import React, { useEffect, useRef } from 'react';
+import { View, Text, StyleSheet, SafeAreaView, Pressable, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { colors } from '../theme/colors';
 import BackButton from '../components/BackButton';
 import typography from '../theme/typography';
 import QRCode from 'react-native-qrcode-svg';
+import api from '../api/axios';
 import { useAppContext } from '../context/AppContext';
-
-type RootStackParamList = {
-    // Add other screen params as needed
-};
 
 const QrCode = ({ route }: any) => {
     const navigation = useNavigation<any>();
     const { qrCode, pointsId } = route.params;
     const { socket } = useAppContext();
+    const shown = useRef<string | null>(null);
 
     useEffect(() => {
-
-        if (socket) {
-            socket.on('points:completed', (data: any) => {
-                const completedId = data?.transactionId ?? data?.pointsId ?? data?.id;
-                if (String(completedId) !== String(pointsId)) {return;}
-                Alert.alert(
-                    'Points Completed',
-                    'The points transaction was successful.',
-                    [
-                        {
-                            text: 'OK',
-                            onPress: () => {
-                                // Navigate back to Home/BottomTab
-                                // Using any to avoid strict typing issues with route names
-                                (navigation as any).navigate('BottomTab');
-                            },
-                        },
-                    ],
-                    { cancelable: false }
-                );
-            });
-        }
-        return () => {
-            if (socket) {
-                socket.off('points:completed');
+        let active = true;
+        const completed = (data: any) => {
+            const id = data?.transactionId ?? data?.pointsId ?? data?.id;
+            if (!active || shown.current === String(id) || String(id) !== String(pointsId)) {return;}
+            shown.current = String(id);
+            Alert.alert('Points Completed', 'The points transaction was successful.', [
+                { text: 'OK', onPress: () => navigation.navigate('BottomTab') },
+            ], { cancelable: false });
+        };
+        const reconcile = async () => {
+            try {
+                const { data } = await api.get('/points/' + pointsId);
+                if (data.points?.status === 'completed') {completed(data.points);}
+            } catch {
+                // A later reconnect can recover a missed event.
             }
+        };
+        socket?.on('points:completed', completed);
+        socket?.on('connect', reconcile);
+        reconcile();
+        return () => {
+            active = false;
+            socket?.off('points:completed', completed);
+            socket?.off('connect', reconcile);
         };
     }, [socket, pointsId, navigation]);
     return (

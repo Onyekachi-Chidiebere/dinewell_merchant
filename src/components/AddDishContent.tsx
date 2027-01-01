@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, Pressable, ScrollView, Image, KeyboardAvoidingView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TextInput, Pressable, ScrollView, Image } from 'react-native';
+import Toast from 'react-native-toast-message';
 import typography from '../theme/typography';
 import colors from '../theme/colors';
 import { useDishContext } from '../context/DishContext';
@@ -57,17 +58,19 @@ const AddDishContent = () => {
     try {
       await saveDish();
       closeSheet();
-      setTimeout(() => reset(), 400);
-    } catch (e) {}
+    } catch (error: any) {
+      Toast.show({
+        type: 'error',
+        text1: 'Could not save dish',
+        text2: error.response?.data?.error || error.message || 'Please try again.',
+      });
+    }
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior="padding"
-      style={{ flex: 1 }}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 24 : 0}
-    >
+    <View style={{ flex: 1 }}>
       <ScrollView
+        automaticallyAdjustKeyboardInsets
         style={styles.container}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -143,7 +146,7 @@ const AddDishContent = () => {
           </Text>
         </Pressable>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 };
 

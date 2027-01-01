@@ -1,6 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { Platform } from 'react-native';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import privateStorage from '../services/privateStorage';
 import axios from '../api/axios';
 import Toast from 'react-native-toast-message';
 import {
@@ -51,15 +50,11 @@ const useSignup = () => {
   const signupConfig = async (extra = {}) => {
     const signupToken = await getSignupToken();
     if (!signupToken) {throw new Error('Signup session expired. Please start again.');}
-    const params = extra.params
-      ? { ...extra.params, signupToken }
-      : extra.params;
     return {
       signupToken,
       // Never attach session Bearer / never run refresh-on-401 during signup
       skipAuth: true,
       ...extra,
-      ...(params ? { params } : {}),
       headers: { ...(extra.headers || {}), 'x-signup-token': signupToken },
     };
   };
@@ -103,7 +98,7 @@ const useSignup = () => {
 
   const loadLocalSignupProgress = async () => {
     try {
-      const raw = await AsyncStorage.getItem(SIGNUP_STORAGE_KEY);
+      const raw = await privateStorage.getItem(SIGNUP_STORAGE_KEY);
       if (!raw) {return null;}
       return JSON.parse(raw);
     } catch {
@@ -112,7 +107,7 @@ const useSignup = () => {
   };
 
   /**
-   * Resolve merchantId from (in order): explicit arg → ref → state → AsyncStorage → server by email.
+   * Resolve merchantId from (in order): explicit arg → ref → state → secure storage → server by email.
    * Always syncs ref/state when found.
    */
   const ensureMerchantId = useCallback(async (preferredId) => {
@@ -187,12 +182,12 @@ const useSignup = () => {
         area: details.area || '',
       },
     };
-    await AsyncStorage.setItem(SIGNUP_STORAGE_KEY, JSON.stringify(payload));
+    await privateStorage.setItem(SIGNUP_STORAGE_KEY, JSON.stringify(payload));
   };
 
   const clearSignupProgress = async () => {
     await Promise.all([
-      AsyncStorage.removeItem(SIGNUP_STORAGE_KEY),
+      privateStorage.removeItem(SIGNUP_STORAGE_KEY),
       clearSignupToken(),
     ]);
     setMerchantId(null);
@@ -203,7 +198,7 @@ const useSignup = () => {
   /** Clear local draft so Sign up always starts blank (server drafts stay until same email is used). */
   const startFreshSignup = async () => {
     await Promise.all([
-      AsyncStorage.removeItem(SIGNUP_STORAGE_KEY),
+      privateStorage.removeItem(SIGNUP_STORAGE_KEY),
       clearSignupToken(),
     ]);
     setMerchantId(null);
@@ -274,7 +269,7 @@ const useSignup = () => {
       );
       await rotateSignupToken(res.data);
       if (!res.data?.found || res.data.completed) {
-        await AsyncStorage.removeItem(SIGNUP_STORAGE_KEY);
+        await privateStorage.removeItem(SIGNUP_STORAGE_KEY);
         return null;
       }
 
@@ -330,19 +325,6 @@ const useSignup = () => {
       },
     });
     return nextScreen;
-  };
-
-  const toFormFile = (asset, fallbackName) => {
-    if (!asset?.uri) {return null;}
-    let uri = asset.uri;
-    if (Platform.OS === 'ios' && uri && !uri.startsWith('file://') && !uri.startsWith('ph://')) {
-      uri = `file://${uri}`;
-    }
-    return {
-      uri,
-      name: asset.fileName || fallbackName,
-      type: asset.type || 'image/jpeg',
-    };
   };
 
   const submitDetails = async () => {

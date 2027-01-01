@@ -1,11 +1,13 @@
 import React, { createContext, useContext, useMemo, useState, useEffect, useCallback } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { Button, StyleSheet, Text, View } from 'react-native';
+import privateStorage from '../services/privateStorage';
 import useLogin from '../customHooks/useLogin';
 import { io, Socket } from 'socket.io-client';
 import { BACKEND_URL } from '../theme/constants';
-import axios, { getAccessToken, refreshSession, setAuthExpiredHandler } from '../api/axios';
-import { clearAuthTokens, getAuthTokens } from '../services/tokenStorage';
+import axios, { changeSession, getAccessToken, refreshSession, setAuthExpiredHandler } from '../api/axios';
+import { clearAuthTokens, getAuthTokens, setAuthTokens } from '../services/tokenStorage';
 import {
+  clearLegacyBiometrics,
   isBiometricEnabled,
   removeLoginCredentials,
   saveLoginCredentials,
@@ -24,6 +26,8 @@ const AppContext = createContext<any>(null);
 
 export const AppProvider = ({ children }: { children: React.ReactNode }) => {
   const { login: loginRequest, loading: loginLoading, error: loginError } = useLogin();
+  const [restoreFailed, setRestoreFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [user, setUser] = useState<any>(null);
   const [socket, setSocket] = useState<Socket | null>(null);
   const [sessionLoading, setSessionLoading] = useState(true);
@@ -33,7 +37,7 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     const restoreSession = async () => {
       try {
         const [storedUser, tokens] = await Promise.all([
-          AsyncStorage.getItem('dinewell_merchant_user'),
+          privateStorage.getItem('dinewell_merchant_user'),
           getAuthTokens(),
         ]);
         if (storedUser && tokens?.accessToken && tokens?.refreshToken) {
@@ -43,42 +47,51 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
         } else {
           await Promise.all([removeUserFromStorage(), clearAuthTokens()]);
         }
-      } catch {
+      } catch (error: any) {
         setUser(null);
-        await Promise.all([removeUserFromStorage(), clearAuthTokens()]);
+        if (error?.response?.status === 401 || error instanceof SyntaxError) {
+          await Promise.allSettled([removeUserFromStorage(), clearAuthTokens()]);
+        } else {
+          setRestoreFailed(true);
+        }
       } finally {
         setSessionLoading(false);
       }
     };
+    clearLegacyBiometrics().catch(() => {});
     restoreSession();
     setAuthExpiredHandler(() => {
       setUser(null);
-      removeUserFromStorage();
-      removeLoginCredentials();
+      Promise.allSettled([removeUserFromStorage(), removeLoginCredentials()]);
     });
     return () => setAuthExpiredHandler(null);
-  }, []);
+  }, [attempt]);
 
   const saveUserToStorage = async (userData: any) => {
     try {
-      await AsyncStorage.setItem('dinewell_merchant_user', JSON.stringify(userData));
+      await privateStorage.setItem('dinewell_merchant_user', JSON.stringify(userData));
     } catch {}
   };
 
-  const removeUserFromStorage = async () => {
-    try {
-      await AsyncStorage.removeItem('dinewell_merchant_user');
-    } catch {}
-  };
+  const removeUserFromStorage = () => privateStorage.removeItem('dinewell_merchant_user');
 
   const login = async (credentials: { email: string; password: string }) => {
-    const data = await loginRequest(credentials);
+    const { profile: data, tokens } = await loginRequest(credentials);
     const normalizedUser = {
       ...data,
       approvalStatus: resolveApprovalStatus(data),
     };
+    changeSession();
+    try {
+      await clearAuthTokens();
+      await privateStorage.setItem('dinewell_merchant_user', JSON.stringify(normalizedUser));
+      await setAuthTokens(tokens);
+    } catch (error) {
+      await Promise.allSettled([removeUserFromStorage(), clearAuthTokens()]);
+      Toast.show({ type: 'error', text1: 'Could not save your session' });
+      throw error;
+    }
     setUser(normalizedUser);
-    await saveUserToStorage(normalizedUser);
 
     if (normalizedUser.approvalStatus === 'pending') {
       Toast.show({
@@ -114,28 +127,39 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     return updatedUser;
   }, [user]);
 
+  const activeId = resolveApprovalStatus(user) === 'active' ? user?.id : null;
   useEffect(() => {
-    if (!user?.id || resolveApprovalStatus(user) !== 'active') {
+    if (!activeId) {
       setSocket(null);
       return;
     }
 
-    let newSocket: Socket | null = null;
-    getAccessToken().then((token) => {
-      if (!token) {return;}
-      newSocket = io(BACKEND_URL as string, {
+    let cancelled = false;
+    let retried = false;
+    const connection = io(BACKEND_URL as string, {
       transports: ['websocket'],
-        auth: { token },
-      });
-      setSocket(newSocket);
+      auth: callback => {
+        getAccessToken().then(token => callback({ token })).catch(() => callback({}));
+      },
     });
-    return () => {
+    connection.on('connect', () => { retried = false; });
+    connection.on('connect_error', async error => {
+      if (cancelled || retried || error.message !== 'Unauthorized') {return;}
+      retried = true;
       try {
-        newSocket?.disconnect();
-      } catch {}
+        await refreshSession();
+        if (!cancelled) {connection.connect();}
+      } catch {
+        // HTTP session restoration handles expired credentials.
+      }
+    });
+    setSocket(connection);
+    return () => {
+      cancelled = true;
+      connection.disconnect();
       setSocket(null);
     };
-  }, [user?.id, user?.approvalStatus, user?.approval_status]);
+  }, [activeId]);
 
   const logout = async () => {
     try {
@@ -147,22 +171,22 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
       }
       const tokens = await getAuthTokens();
       if (tokens?.refreshToken) {
-        try {
-          await axios.post(
-            '/auth/logout',
-            { refreshToken: tokens.refreshToken },
-            { skipAuth: true }
-          );
-        } catch {}
+        await axios.post('/auth/logout', { refreshToken: tokens.refreshToken }, { skipAuth: true });
       }
+    } catch {
+      Toast.show({ type: 'error', text1: 'Could not revoke the remote session' });
+    } finally {
+      changeSession();
       setUser(null);
-      await Promise.all([removeUserFromStorage(), clearAuthTokens()]);
-      await removeLoginCredentials();
-      if (socket) {
-        socket.disconnect();
-        setSocket(null);
+      socket?.disconnect();
+      setSocket(null);
+      const results = await Promise.allSettled([
+        removeUserFromStorage(), clearAuthTokens(), removeLoginCredentials(),
+      ]);
+      if (results.some(result => result.status === 'rejected')) {
+        Toast.show({ type: 'error', text1: 'Could not clear all saved login data' });
       }
-    } catch {}
+    }
   };
 
   const updateUser = (userData: any) => {
@@ -190,6 +214,23 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     [user, sessionLoading, loginLoading, loginError, socket, refreshApprovalStatus]
   );
 
+  if (restoreFailed) {
+    return (
+      <View style={styles.retry}>
+        <Text>We couldn't restore your session.</Text>
+        <Button title="Try again" onPress={() => {
+          setSessionLoading(true);
+          setRestoreFailed(false);
+          setAttempt(previous => previous + 1);
+        }} />
+        <Button title="Sign out" onPress={async () => {
+          await logout();
+          setRestoreFailed(false);
+        }} />
+      </View>
+    );
+  }
+
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
 };
 
@@ -198,3 +239,7 @@ export const useAppContext = () => {
   if (!ctx) {throw new Error('useAppContext must be used within AppProvider');}
   return ctx;
 };
+
+const styles = StyleSheet.create({
+  retry: { flex: 1, justifyContent: 'center', alignItems: 'center' },
+});
