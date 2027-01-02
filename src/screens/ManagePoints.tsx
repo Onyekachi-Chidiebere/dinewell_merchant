@@ -497,7 +497,7 @@ const ManagePoints = ({ route }: any) => {
                             <View style={styles.filterRowBackground}>
                                 <GreyBackground />
                             </View>
-                            <Text style={styles.filterRowText}>POINTS TO BE {type}ed</Text>
+                            <Text style={styles.filterRowText}>POINTS TO BE {type.toLowerCase() === 'redeem' ? 'REDEEMED' : 'ISSUED'}</Text>
                             <Text style={styles.filterRowCount}>{totalPoints}</Text>
                         </View>
                     </View>

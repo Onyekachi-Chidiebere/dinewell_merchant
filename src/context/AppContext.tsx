@@ -137,7 +137,8 @@ export const AppProvider = ({ children }: { children: React.ReactNode }) => {
     let cancelled = false;
     let retried = false;
     const connection = io(BACKEND_URL as string, {
-      transports: ['websocket'],
+      transports: ['websocket', 'polling'],
+      tryAllTransports: true,
       auth: callback => {
         getAccessToken().then(token => callback({ token })).catch(() => callback({}));
       },

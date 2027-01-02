@@ -34,3 +34,41 @@ test('QR screen recovers missed completions and ignores duplicates and other ord
   expect(mockSocket.listenerCount('points:completed')).toBe(0);
   alert.mockRestore();
 });
+
+test.each(['Issue', 'Redeem'])('%s QR uses matching copy and handles a live scan once', async type => {
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  api.get.mockResolvedValue({ data: { points: { id: 8, status: 'pending' } } });
+  let screen;
+  await act(async () => {
+    screen = create(<QrCode route={{ params: { type, qrCode: 'test', pointsId: 8 } }} />);
+  });
+  const copy = JSON.stringify(screen.toJSON());
+  expect(copy).toContain(type);
+  expect(copy).toContain(type === 'Issue' ? 'issued' : 'redeemed');
+  mockSocket.emit('points:completed', { transactionId: '8' });
+  mockSocket.emit('points:completed', { transactionId: 8 });
+  expect(alert).toHaveBeenCalledTimes(1);
+  act(() => screen.unmount());
+  alert.mockRestore();
+});
+
+test('a missed scan is recovered without reconnecting and checks stop on completion', async () => {
+  jest.useFakeTimers();
+  const alert = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+  api.get.mockClear().mockResolvedValueOnce({ data: { points: { id: 8, status: 'pending' } } })
+    .mockResolvedValueOnce({ data: { points: { id: 8, status: 'completed' } } });
+  let screen;
+  try {
+    await act(async () => {
+      screen = create(<QrCode route={{ params: { qrCode: 'test', pointsId: 8 } }} />);
+    });
+    await act(async () => { jest.advanceTimersByTime(5000); });
+    expect(alert).toHaveBeenCalledTimes(1);
+    jest.advanceTimersByTime(10000);
+    expect(api.get).toHaveBeenCalledTimes(2);
+  } finally {
+    act(() => screen.unmount());
+    alert.mockRestore();
+    jest.useRealTimers();
+  }
+});
